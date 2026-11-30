@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, db, settings
+from .mdutil import has_own_toc, normalize_math, slugify
 from .pipeline import worker, download as dl
 
 
@@ -457,6 +458,11 @@ def _md_to_html(md_text: str, link_rewrite=None) -> str:
     import base64
     import html as _html
 
+    md_text = normalize_math(md_text)
+    # 目录条目标题常带 *Content-[mm:ss]，方括号会让 [文字](链接) 整条匹配不上，
+    # 先清掉这个纯元数据标记（HTML 里本来也不展示它）
+    md_text = re.sub(r"\*{0,2}Content-\s*\[?\d{1,2}:\d{2}(?::\d{2})?\]?\*{0,2}", "", md_text)
+
     # 公式必须最先抽成占位：块级 $$...$$ 常常跨行，一旦先按行切分就会被拆散；
     # 行内 $...$ 也会被后面的 escape / 粗体 / 链接正则改坏。
     maths: list[tuple[bool, str]] = []
@@ -515,10 +521,22 @@ def _md_to_html(md_text: str, link_rewrite=None) -> str:
         s = re.sub(r"\x00MATH(\d+)\x00", lambda m: _math_span(maths[int(m.group(1))]), s)
         return s
 
-    def _heading(level: int, text_): 
-        """生成带锚点的标题，并登记到 toc（去掉 *Content-[mm:ss] 标记用于目录显示）。"""
+    used_anchors: set[str] = set()
+
+    def _heading(level: int, text_):
+        """
+        生成带锚点的标题，并登记到 toc（去掉 *Content-[mm:ss] 标记用于目录显示）。
+
+        id 用 GitHub 风格的 slug（一课程与第一讲知识点概览），这样模型自己写的
+        「## 目录」里的链接能直接跳到对应标题；重名/空 slug 再回退 h1/h2。
+        """
         hidx[0] += 1
-        anchor = f"h{hidx[0]}"
+        clean_for_id = re.sub(
+            r"\*{0,2}Content-\s*\[?\d{1,2}:\d{2}(?::\d{2})?\]?\*{0,2}", "", text_).strip()
+        anchor = slugify(clean_for_id) or f"h{hidx[0]}"
+        if anchor in used_anchors:
+            anchor = f"{anchor}-{hidx[0]}"
+        used_anchors.add(anchor)
         # 标题里的章节时间戳只作元数据，正文标题要清掉（支持 hh:mm:ss）
         clean = re.sub(
             r"\*{0,2}Content-\s*\[?\d{1,2}:\d{2}(?::\d{2})?\]?\*{0,2}", "", text_).strip()
@@ -567,7 +585,7 @@ def _md_to_html(md_text: str, link_rewrite=None) -> str:
 
     # 生成目录（二级标题）。用 <details> 可折叠，手机端不占地。
     toc_html = ""
-    if len(toc) >= 3:
+    if len(toc) >= 3 and not has_own_toc(md_text):
         items = "".join(
             f'<li><a href="#{aid}">{_html.escape(t)}</a></li>'
             for _lvl, aid, t in toc)
@@ -616,8 +634,29 @@ def _md_to_html(md_text: str, link_rewrite=None) -> str:
         ".math{white-space:pre-wrap}"
         "</style>"
         + (f"<style>{katex_css}</style>" if katex_css else "")
-        + "</head><body>" + toc_html + body + katex_boot + "</body></html>"
+        + "</head><body>" + toc_html + body + katex_boot
+        + _ANCHOR_FIX_JS
+        + "</body></html>"
     )
+
+
+# 目录锚点兜底：模型自己写的目录偶尔会把时间戳标记也带进锚点（#xx-content-0015），
+# 或漏掉标记，和我们生成的 id 对不上。这里只在「找不到该 id」时才按标题文字模糊匹配改 href，
+# 不干扰本来就能跳的链接。
+_ANCHOR_FIX_JS = (
+    "<script>(function(){"
+    "var as=document.querySelectorAll('a[href^=\"#\"]');"
+    "function norm(s){return (s||'').replace(/\\*{0,2}Content-\\s*\\[?[\\d:]{4,8}\\]?\\*{0,2}/g,'')"
+    ".replace(/\\s+/g,'').toLowerCase();}"
+    "for(var i=0;i<as.length;i++){var a=as[i];"
+    "var id=decodeURIComponent((a.getAttribute('href')||'').slice(1));"
+    "if(!id||document.getElementById(id))continue;"
+    "var t=norm(a.textContent);if(!t)continue;"
+    "var hs=document.querySelectorAll('h1,h2,h3,h4'),done=false;"
+    "for(var j=0;j<hs.length;j++){var ht=norm(hs[j].textContent);"
+    "if(ht&&(ht.indexOf(t)===0||t.indexOf(ht)===0)){a.setAttribute('href','#'+hs[j].id);done=true;break;}}"
+    "}})();</script>"
+)
 
 
 def _build_note_zip(md_text: str, zip_name_note: str) -> bytes:

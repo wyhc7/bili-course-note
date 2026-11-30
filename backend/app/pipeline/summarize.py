@@ -9,6 +9,7 @@ import re
 import time
 
 from .. import config
+from ..mdutil import normalize_math
 from ..llm import collect_text
 
 
@@ -516,6 +517,7 @@ def fill_screenshots(doc: str, video_path: str, task_id: int,
 
 
 def save_markdown(task_id: int, content: str) -> str:
+    # 模型常写 \(...\) / \[...\]，统一成 $...$ / $$...$$，否则各种渲染端都认不出
     path = config.OUTPUT_DIR / f"task_{task_id}.md"
-    path.write_text(content, encoding="utf-8")
+    path.write_text(normalize_math(content), encoding="utf-8")
     return str(path)

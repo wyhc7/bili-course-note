@@ -507,6 +507,31 @@ async function batchRerun(){
   $('#selAll').checked=false; load();
 }
 
+// 预览里的目录锚点：模型写的锚点可能带时间戳标记，找不到就按标题文字模糊匹配；
+// 同时改成在弹窗内滚动（默认的 hash 跳转在这里不会动，因为滚动容器是 #modalBody）
+function wireAnchors(root){
+  const norm = s => (s||'').replace(/\*{0,2}Content-\s*\[?[\d:]{4,8}\]?\*{0,2}/g,'').replace(/\s+/g,'').toLowerCase();
+  const heads = [...root.querySelectorAll('h1,h2,h3,h4,h5,h6')];
+  root.querySelectorAll('a[href^="#"]').forEach(a=>{
+    let id = '';
+    try{ id = decodeURIComponent((a.getAttribute('href')||'').slice(1)); }catch(e){}
+    let target = null;
+    if(id){ try{ target = document.getElementById(id) || root.querySelector('#'+CSS.escape(id)); }catch(e){} }
+    if(!target){
+      const t = norm(a.textContent);
+      if(t){
+        for(const h of heads){
+          const ht = norm(h.textContent);
+          if(ht && (ht.indexOf(t)===0 || t.indexOf(ht)===0)){ target = h; break; }
+        }
+      }
+    }
+    if(!target) return;
+    a.setAttribute('href', '#'+target.id);
+    a.onclick = e=>{ e.preventDefault(); target.scrollIntoView({block:'start',behavior:'smooth'}); };
+  });
+}
+
 async function viewCollection(cid){
   $('#modalTitle').textContent = '合集总览';
   $('#modalDownload').href = '/api/collections/'+cid+'/bundle';
@@ -518,6 +543,7 @@ async function viewCollection(cid){
     // 总览页里的 (task_X.md) 链接要能点开对应分P
     let md = await mr.text();
     body.innerHTML = renderMarkdown(md);
+    wireAnchors(body);
     // 把指向 task_N.md 的链接改成点击打开该分P
     body.querySelectorAll('a').forEach(a=>{
       const m = (a.getAttribute('href')||'').match(/task_(\d+)\.md/);
@@ -561,6 +587,7 @@ async function viewTask(id){
     const mr = await fetch('/api/tasks/'+id+'/markdown');
     const md = mr.ok ? await mr.text() : '笔记尚未生成';
     body.innerHTML = renderMarkdown(md);
+    wireAnchors(body);
   }
   $('#modal').classList.add('show');
 }
@@ -591,6 +618,13 @@ function renderMarkdown(md){
   src = src.replace(/```[^\n]*\n?([\s\S]*?)```/g, function(m, code){
     return keep('<pre class="code">' + escapeHtml(code.replace(/\s+$/,'')) + '</pre>', true);
   });
+  // LaTeX 原生定界符 \[ ... \] / \( ... \)：不少模型习惯这么写，先统一成 $ 体系
+  src = src.replace(/\\\[([\s\S]+?)\\\]/g, function(m, tex){
+    return keep(mathHtml(tex, true), true);
+  });
+  src = src.replace(/\\\(([\s\S]+?)\\\)/g, function(m, tex){
+    return keep(mathHtml(tex, false), false);
+  });
   // 块级公式 $$ ... $$（允许跨行，先于行内匹配）
   src = src.replace(/\$\$([\s\S]+?)\$\$/g, function(m, tex){
     return keep(mathHtml(tex, true), true);
@@ -611,10 +645,17 @@ function renderMarkdown(md){
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m,text,url)=>'<a class="md-link" href="'+url+'">'+text+'</a>');
   // 图片下的 “（mm:ss 画面）” 图注 -> em（旧笔记兼容）
   s = s.replace(/^（(\d{1,2}:\d{2} 画面)）$/gm, '<em>（$1）</em>');
-  // 标题
-  s = s.replace(/^###### (.*)$/gm,'<h6>$1</h6>').replace(/^##### (.*)$/gm,'<h5>$1</h5>')
-       .replace(/^#### (.*)$/gm,'<h4>$1</h4>').replace(/^### (.*)$/gm,'<h3>$1</h3>')
-       .replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/^# (.*)$/gm,'<h1>$1</h1>');
+  // 标题：带 GitHub 风格 slug id，让模型自己写的「## 目录」里的 #锚点 能跳
+  function hTag(n, t){
+    var id = slugifyHeading(t) || ('h' + n);
+    return '<h' + n + ' id="' + id + '">' + t + '</h' + n + '>';
+  }
+  s = s.replace(/^###### (.*)$/gm, function(m,t){return hTag(6,t);})
+       .replace(/^##### (.*)$/gm, function(m,t){return hTag(5,t);})
+       .replace(/^#### (.*)$/gm, function(m,t){return hTag(4,t);})
+       .replace(/^### (.*)$/gm, function(m,t){return hTag(3,t);})
+       .replace(/^## (.*)$/gm, function(m,t){return hTag(2,t);})
+       .replace(/^# (.*)$/gm, function(m,t){return hTag(1,t);});
   // 粗体
   s = s.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
   // 斜体（图注用）
@@ -640,6 +681,17 @@ function renderMarkdown(md){
   // 占位符还原（放在最后：公式/代码块不再被上面任何一条规则改写）
   s = s.replace(/\u0000K(\d+)\u0000/g, function(m, i){ return slots[+i]; });
   return s;
+}
+
+// 标题锚点：近似 GitHub 规则（去标点、空格转 -、保留中英文数字）
+function slugifyHeading(t){
+  return String(t)
+    .replace(/<[^>]+>/g,'')
+    .toLowerCase()
+    .replace(/\s+/g,'-')
+    .replace(/[^\w\u4e00-\u9fff-]/g,'')
+    .replace(/-{2,}/g,'-')
+    .replace(/^-|-$/g,'');
 }
 
 // 把连续以 | 开头的行渲染成 <table>（第二行若是 --- 分隔则作为表头分隔）
