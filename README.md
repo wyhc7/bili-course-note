@@ -80,7 +80,8 @@ python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 
 | 变量 | 说明 |
 |---|---|
-| `LLM_API_KEY` | **必填**。默认 DeepSeek，可换通义/豆包（改 `LLM_BASE_URL`+`LLM_MODEL`） |
+| `LLM_API_KEY` | **必填**。默认 DeepSeek，可换通义/豆包（改 `LLM_BASE_URL`+`LLM_MODEL`）。也可直接在网页「⚙ 模型设置」里填，见下 |
+| `SETTINGS_TOKEN` | 可选。给网页「模型设置」的写入口令；**挂公网时务必设置**，否则别人能改你的接口地址把 Key 骗走 |
 | `BILI_COOKIE` | 可选。下载大会员/高清内容才需要 |
 | `MAX_HEIGHT` | 下载清晰度上限，低配建议 `480`/`720` |
 | `WHISPER_MODEL` | 2核4G 用 `base`；要更准换 `small`（更慢更吃内存） |
@@ -105,6 +106,23 @@ python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 | `VISION_CELL_W` / `VISION_CELL_H` | 网格每格缩略图尺寸，默认 `768`×`432`（太小读不出公式下标） |
 | `VISION_RETRY_ATTEMPTS` / `VISION_RETRY_BACKOFF_SEC` | 视觉调用重试次数与退避基数（默认 3 次 / 2s），防网络抖动导致整格候选报废 |
 | `LLM_MAX_OUTPUT_TOKENS` | 单次输出上限，默认 8000；实际取 `min(本值, 按输入体量估算)`，防止长课笔记被截断 |
+
+### 网页里直接填 API 和 Key（不用改 `.env`）
+
+首页右上角 **⚙ 模型设置** 可以填三块：
+
+| 区块 | 填什么 | 说明 |
+|---|---|---|
+| 文本模型 | 接口地址 / API Key / 模型名 | 转写后的总结、成文，必填 |
+| 视觉模型 | 开关 + 地址 / Key / 模型名 | 地址和 Key 留空 = 复用文本模型；模型要能看图（`gpt-4o-mini`、`qwen-vl-max`、`glm-4v`） |
+| 高级 | B站 Cookie | 可选，1080p / 大会员内容才需要 |
+
+点「保存设置」写进服务端 `data/settings.json`（权限 `0600`），**从下一个任务起生效，不用重启服务**。
+
+- **优先级**：网页保存值 > `.env` > 代码默认值。想退回 `.env` 的值就删掉 `data/settings.json` 再重启。
+- **Key 只写不回显**：接口只返回 `sk-1…cdef` 这种掩码，页面刷新、抓包都拿不到明文；输入框留空表示"不修改"。
+- **测试连接**：真的发一次 1 token 的请求，地址少了 `/v1`、Key 失效、模型名写错都会给中文提示，不用等任务跑完才发现。
+- **公网部署务必设 `SETTINGS_TOKEN`**：设了之后保存/测试要口令（网页底部会多出「管理口令」输入框，存在浏览器 localStorage）。否则任何打开页面的人都能把接口地址改成自己的服务器，从而顺走后续请求里的 Key。
 
 ### 网格拼图（借鉴 BiliNote VideoReader）
 

@@ -9,18 +9,19 @@ import io
 import re
 import zipfile
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, db
+from . import config, db, settings
 from .pipeline import worker, download as dl
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
+    settings.load_saved()      # 网页保存过的模型配置优先于 .env
     stop = worker.start_worker()
     yield
     stop.set()
@@ -300,6 +301,59 @@ def collection_delete(cid: str):
     except Exception:
         pass
     return {"deleted_collection": cid, "tasks_removed": n}
+
+
+# ---------- 模型设置（网页里填 API 地址 / Key / 模型名）----------
+class SettingsReq(BaseModel):
+    llm_base_url: str | None = None
+    llm_api_key: str | None = None
+    llm_model: str | None = None
+    vision_enabled: bool | None = None
+    vision_base_url: str | None = None
+    vision_api_key: str | None = None
+    vision_model: str | None = None
+    bili_cookie: str | None = None
+    clear: list[str] | None = None      # 显式清除网页保存的某项（回退到 .env）
+
+
+class SettingsTestReq(BaseModel):
+    target: str = "llm"                 # llm | vision
+    llm_base_url: str | None = None
+    llm_api_key: str | None = None
+    llm_model: str | None = None
+    vision_base_url: str | None = None
+    vision_api_key: str | None = None
+    vision_model: str | None = None
+
+
+def _require_settings_token(x_settings_token: str | None):
+    """服务器设了 SETTINGS_TOKEN 才校验；默认不设，方便本机直接用。"""
+    token = config.SETTINGS_TOKEN
+    if token and (x_settings_token or "") != token:
+        raise HTTPException(401, "需要管理口令：服务器设置了 SETTINGS_TOKEN")
+
+
+@app.get("/api/settings")
+def get_settings():
+    """读当前生效的模型配置（Key 只给掩码提示，绝不返回明文）。"""
+    return settings.snapshot()
+
+
+@app.post("/api/settings")
+def save_settings(req: SettingsReq, x_settings_token: str | None = Header(default=None)):
+    _require_settings_token(x_settings_token)
+    try:
+        return settings.update(req.model_dump(exclude_none=True))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/settings/test")
+def test_settings(req: SettingsTestReq, x_settings_token: str | None = Header(default=None)):
+    """用表单里正在填的值（没填的用已保存值）打一次最小请求，验证地址/Key/模型。"""
+    _require_settings_token(x_settings_token)
+    target = "vision" if req.target == "vision" else "llm"
+    return settings.test_connection(target, req.model_dump(exclude_none=True))
 
 
 @app.get("/api/health")

@@ -271,6 +271,7 @@ def describe_frames(frames: list[dict], progress_cb=None, task_id: int = 0,
     if not todo and progress_cb and grids:
         progress_cb("视觉全部命中缓存，跳过调用")
 
+    hard_fail = 0          # 连续硬失败计数：模型不会看图时，别把剩下几十个网格白跑一遍
     for gi, cells in todo:
         if progress_cb:
             progress_cb(f"视觉理解 网格 {gi+1}/{len(grids)}（每格 {len(cells)} 帧）")
@@ -295,8 +296,16 @@ def describe_frames(frames: list[dict], progress_cb=None, task_id: int = 0,
         try:
             b64 = _img_b64(grid_path)
             text = _vision_chat(client, model, prompt, b64, max_tokens=90 * len(cells) + 120)
+            hard_fail = 0
         except Exception as e:
             text = f"[网格视觉失败: {e}]"
+            hard_fail += 1
+            if hard_fail >= 2:
+                # 连续两组都失败，基本是模型不支持图片 / 地址不通 / Key 无效，
+                # 继续跑完剩下的网格只会白烧时间和额度，直接收工（已拿到的描述仍然保留）
+                if progress_cb:
+                    progress_cb(f"视觉连续失败，跳过剩余网格：{e}")
+                break
         desc_map = _parse_grid_reply(text, [c.get("ts", 0) for c in cells])
         for fr in cells:
             if by_path[fr["path"]]["desc"]:

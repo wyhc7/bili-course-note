@@ -28,6 +28,9 @@ for d in (DATA_DIR, OUTPUT_DIR, AUDIO_DIR, FRAMES_DIR):
 # ---- 服务器 ----
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))
+# 网页端「模型设置」的写入口令。留空=不校验（本机/内网自用）。
+# 如果把服务挂到公网（cloudflared / 反代），强烈建议设一个，防止别人改你的接口地址把 Key 骗走。
+SETTINGS_TOKEN = os.getenv("SETTINGS_TOKEN", "")
 
 # ---- 下载 ----
 # B站部分大会员/高清内容需要 Cookie。把浏览器导出的 cookie 字符串填这里，

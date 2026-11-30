@@ -97,6 +97,39 @@
   #modalBody .ts-badge{display:inline-block;background:#1f2c44;color:#7fb0ff;font-size:11px;font-weight:600;
     padding:1px 7px;border-radius:5px;margin-left:6px;vertical-align:middle;font-family:ui-monospace,Consolas,monospace}
   .hint{font-size:12px;color:var(--muted);margin-top:10px}
+  /* 模型设置面板 */
+  .set-inner{max-width:720px}
+  .set-body{padding:16px 20px;overflow:auto}
+  .set-tip{font-size:12.5px;color:var(--muted);background:#12151b;border:1px solid var(--border);
+    border-radius:8px;padding:10px 12px;margin-bottom:14px;line-height:1.7}
+  .set-tip code,.set-sec code{background:#0d0f13;padding:1px 5px;border-radius:4px;font-size:12px}
+  .set-sec{border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:12px;background:#12151b}
+  .set-title{font-size:14px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .set-sub{font-weight:400;color:var(--muted);font-size:12px}
+  .set-row{display:flex;align-items:center;gap:10px;margin:9px 0;font-size:13px;color:var(--muted)}
+  .set-row>span.lbl{width:88px;flex:0 0 88px}
+  .set-row input[type=text],.set-row input[type=password]{flex:1;padding:9px 11px;border-radius:8px;
+    border:1px solid var(--border);background:#0d0f13;color:var(--fg);font-size:13px;outline:none;min-width:0}
+  .set-row input:focus{border-color:var(--accent)}
+  .set-row input::placeholder{color:#5b6474}
+  .set-foot{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}
+  .btn-ghost{background:#1d222b;border:1px solid var(--border);color:var(--fg);font-size:13px;
+    padding:8px 14px;border-radius:8px;font-weight:500}
+  .btn-ghost:hover{border-color:#3a4250}
+  .btn-ghost:disabled{opacity:.5}
+  .set-result{font-size:12.5px;color:var(--muted);min-height:16px;word-break:break-word}
+  .set-result.ok{color:var(--ok)}
+  .set-result.err{color:var(--err)}
+  .set-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding:12px 20px;border-top:1px solid var(--border)}
+  .set-actions .right{display:flex;gap:10px;align-items:center}
+  @media (max-width:560px){
+    .set-row{flex-direction:column;align-items:stretch;gap:5px}
+    .set-row>span.lbl{width:auto;flex:none}
+    .set-title{flex-direction:column;align-items:flex-start;gap:4px}
+    .set-body{padding:14px}
+    .set-actions{flex-wrap:wrap}
+  }
 </style>
 <!-- KaTeX 本地打包：离线也能渲染 $...$ / $$...$$ 公式 -->
 <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
@@ -106,7 +139,8 @@
 <header>
   <h1>🎬 B站视频内容提取</h1>
   <div class="sub">粘贴 B 站链接 → 后台排队转写 → 自动生成网课式 Markdown 笔记（本地 Whisper · 2核4G 友好）
-    <a class="link" href="/api/health" target="_blank" style="margin-left:8px;font-size:12px">🩺体检</a></div>
+    <a class="link" href="/api/health" target="_blank" style="margin-left:8px;font-size:12px">🩺体检</a>
+    <span class="link" id="openSettings" style="margin-left:8px;font-size:12px">⚙ 模型设置</span></div>
 </header>
 <main>
   <div class="card">
@@ -191,6 +225,82 @@
       </div>
     </div>
     <div id="modalBody"></div>
+  </div>
+</div>
+
+<!-- 模型设置：网页里直接填 API 地址 / Key / 模型名，保存后即时生效 -->
+<div class="modal" id="setModal">
+  <div class="inner set-inner">
+    <div class="head">
+      <strong>⚙ 模型设置</strong>
+      <button class="close" id="setClose">×</button>
+    </div>
+    <div class="set-body">
+      <div class="set-tip">
+        这里的值优先于服务器的 <code>.env</code>，保存在服务端 <code>data/settings.json</code>。
+        Key 只写不回显（页面刷新也看不到明文），留空表示<strong>不修改</strong>。保存后从下一个任务起生效。
+      </div>
+
+      <div class="set-sec">
+        <div class="set-title">文本模型<span class="set-sub">转写 → 总结 → 成文，必填</span></div>
+        <label class="set-row"><span class="lbl">接口地址</span>
+          <input type="text" id="setLlmBase" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false"></label>
+        <label class="set-row"><span class="lbl">API Key</span>
+          <input type="password" id="setLlmKey" placeholder="sk-..." autocomplete="new-password" spellcheck="false"></label>
+        <label class="set-row"><span class="lbl">模型名</span>
+          <input type="text" id="setLlmModel" list="modelList" placeholder="deepseek-chat" autocomplete="off" spellcheck="false"></label>
+        <datalist id="modelList">
+          <option value="deepseek-chat"></option>
+          <option value="deepseek-reasoner"></option>
+          <option value="gpt-4o-mini"></option>
+          <option value="qwen-plus"></option>
+          <option value="glm-4-plus"></option>
+          <option value="doubao-pro-32k"></option>
+        </datalist>
+        <div class="set-foot">
+          <button class="btn-ghost" id="setTestLlm">测试连接</button>
+          <span class="set-result" id="setResLlm"></span>
+        </div>
+      </div>
+
+      <div class="set-sec">
+        <div class="set-title"><label class="opt" style="font-weight:600;color:var(--fg)">
+          <input type="checkbox" id="setVisionOn"> 启用截图理解（视觉模型）</label>
+          <span class="set-sub">让 AI 看关键帧、挑真正有板书/公式的画面</span></div>
+        <label class="set-row"><span class="lbl">接口地址</span>
+          <input type="text" id="setVisionBase" placeholder="留空 = 复用文本模型的地址" autocomplete="off" spellcheck="false"></label>
+        <label class="set-row"><span class="lbl">API Key</span>
+          <input type="password" id="setVisionKey" placeholder="留空 = 复用文本模型的 Key" autocomplete="new-password" spellcheck="false"></label>
+        <label class="set-row"><span class="lbl">模型名</span>
+          <input type="text" id="setVisionModel" list="visionList" placeholder="gpt-4o-mini / qwen-vl-max / glm-4v" autocomplete="off" spellcheck="false"></label>
+        <datalist id="visionList">
+          <option value="gpt-4o-mini"></option>
+          <option value="qwen-vl-max"></option>
+          <option value="glm-4v"></option>
+          <option value="doubao-vision-pro-32k"></option>
+        </datalist>
+        <div class="set-foot">
+          <button class="btn-ghost" id="setTestVision">测试视觉连接</button>
+          <span class="set-result" id="setResVision"></span>
+        </div>
+      </div>
+
+      <div class="set-sec">
+        <div class="set-title">高级<span class="set-sub">可不填</span></div>
+        <label class="set-row"><span class="lbl">B站 Cookie</span>
+          <input type="password" id="setCookie" placeholder="SESSDATA=...; bili_jct=..." autocomplete="new-password" spellcheck="false"></label>
+        <div class="hint" style="margin-top:0">填了才能下 1080p / 大会员内容；不填走匿名 720p。</div>
+        <label class="set-row" id="setTokenRow" style="display:none"><span class="lbl">管理口令</span>
+          <input type="password" id="setToken" placeholder="服务器设置了 SETTINGS_TOKEN 才需要" autocomplete="off"></label>
+      </div>
+    </div>
+    <div class="set-actions">
+      <span class="set-result" id="setFooterMsg"></span>
+      <div class="right">
+        <button class="btn-ghost" id="setCancel">取消</button>
+        <button id="setSave">保存设置</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -567,6 +677,143 @@ function renderTables(text){
   return out.join('\n');
 }
 
+// ---------------- 模型设置 ----------------
+function settingsToken(){
+  const el = $('#setToken');
+  const t = (el && el.value ? el.value : (localStorage.getItem('bs_settings_token')||'')).trim();
+  if(t) localStorage.setItem('bs_settings_token', t);
+  return t;
+}
+function settingsHeaders(){
+  const h = {'Content-Type':'application/json'};
+  const t = settingsToken();
+  if(t) h['X-Settings-Token'] = t;
+  return h;
+}
+
+function fillSettings(d){
+  $('#setLlmBase').value = d.llm.base_url || '';
+  $('#setLlmModel').value = d.llm.model || '';
+  const lk = $('#setLlmKey');
+  lk.value = '';
+  lk.placeholder = d.llm.has_key ? `已保存 ${d.llm.key_hint}，留空不修改` : '还没设置，粘贴你的 Key';
+
+  $('#setVisionOn').checked = !!d.vision.enabled;
+  $('#setVisionBase').value = d.vision.base_url || '';
+  $('#setVisionModel').value = d.vision.model || '';
+  const vk = $('#setVisionKey');
+  vk.value = '';
+  vk.placeholder = d.vision.own_key
+    ? `已保存 ${d.vision.key_hint}，留空不修改`
+    : (d.vision.has_key ? '留空 = 复用文本模型的 Key' : '还没设置，可留空复用文本模型');
+
+  const ck = $('#setCookie');
+  ck.value = '';
+  ck.placeholder = d.bili.has_cookie ? `已保存 ${d.bili.cookie_hint}，留空不修改` : 'SESSDATA=...; bili_jct=...';
+
+  $('#setTokenRow').style.display = d.token_required ? '' : 'none';
+  if(d.token_required){ $('#setToken').value = localStorage.getItem('bs_settings_token')||''; }
+  $('#setFooterMsg').className = 'set-result';
+  $('#setFooterMsg').textContent = d.saved_at
+    ? '上次保存：' + new Date(d.saved_at*1000).toLocaleString('zh-CN',{hour12:false}) : '';
+  $('#setResLlm').textContent = ''; $('#setResLlm').className = 'set-result';
+  $('#setResVision').textContent = ''; $('#setResVision').className = 'set-result';
+}
+
+// 首次打开且没配过 Key：直接把设置面板弹出来，别让人提交完等十分钟才在总结阶段失败
+async function firstRunCheck(){
+  try{
+    if(sessionStorage.getItem('bs_key_checked')) return;
+    const r = await fetch('/api/settings');
+    if(!r.ok) return;
+    const d = await r.json();
+    sessionStorage.setItem('bs_key_checked','1');
+    if(!d.llm || !d.llm.has_key){
+      setMsg('还没配置模型 API：在「⚙ 模型设置」里填接口地址和 Key，否则任务会卡在最后的生成笔记');
+      setTimeout(openSettings, 600);
+    }
+  }catch(e){ /* 离线时静默 */ }
+}
+
+async function openSettings(){
+  try{
+    const r = await fetch('/api/settings');
+    const d = await r.json();
+    if(!r.ok){ throw new Error(d.detail || ('HTTP '+r.status)); }
+    fillSettings(d);
+    $('#setModal').classList.add('show');
+  }catch(e){
+    alert('读取设置失败：'+e.message);
+  }
+}
+
+function collectSettings(){
+  const body = {
+    llm_base_url: $('#setLlmBase').value.trim(),
+    llm_model: $('#setLlmModel').value.trim(),
+    vision_enabled: $('#setVisionOn').checked,
+    vision_base_url: $('#setVisionBase').value.trim(),
+    vision_model: $('#setVisionModel').value.trim(),
+    bili_cookie: $('#setCookie').value.trim(),
+  };
+  const lk = $('#setLlmKey').value.trim();
+  if(lk) body.llm_api_key = lk;      // 空字符串不传 = 保留原值
+  const vk = $('#setVisionKey').value.trim();
+  if(vk) body.vision_api_key = vk;
+  return body;
+}
+
+async function saveSettings(){
+  const btn = $('#setSave');
+  btn.disabled = true;
+  const msg = $('#setFooterMsg');
+  msg.className = 'set-result'; msg.textContent = '保存中…';
+  try{
+    const r = await fetch('/api/settings',{method:'POST',headers:settingsHeaders(),body:JSON.stringify(collectSettings())});
+    const d = await r.json();
+    if(!r.ok){ throw new Error(d.detail || ('HTTP '+r.status)); }
+    fillSettings(d);
+    msg.className = 'set-result ok';
+    msg.textContent = '✔ 已保存，从下一个任务起生效';
+    load();
+  }catch(e){
+    msg.className = 'set-result err';
+    msg.textContent = '保存失败：' + e.message;
+  }finally{ btn.disabled = false; }
+}
+
+async function testSettings(target){
+  const out = target === 'vision' ? $('#setResVision') : $('#setResLlm');
+  const btn = target === 'vision' ? $('#setTestVision') : $('#setTestLlm');
+  out.className = 'set-result'; out.textContent = '测试中…';
+  btn.disabled = true;
+  try{
+    const body = {target};
+    if(target === 'vision'){
+      body.vision_base_url = $('#setVisionBase').value.trim();
+      body.vision_model = $('#setVisionModel').value.trim();
+      const vk = $('#setVisionKey').value.trim(); if(vk) body.vision_api_key = vk;
+    }else{
+      body.llm_base_url = $('#setLlmBase').value.trim();
+      body.llm_model = $('#setLlmModel').value.trim();
+      const lk = $('#setLlmKey').value.trim(); if(lk) body.llm_api_key = lk;
+    }
+    const r = await fetch('/api/settings/test',{method:'POST',headers:settingsHeaders(),body:JSON.stringify(body)});
+    const d = await r.json();
+    if(!r.ok){ throw new Error(d.detail || ('HTTP '+r.status)); }
+    if(d.ok){
+      out.className = 'set-result ok';
+      out.textContent = `✔ 连接正常 · ${d.latency_ms}ms · ${d.model}` + (d.reply?` · 回显“${d.reply}”`:'');
+    }else{
+      out.className = 'set-result err';
+      out.textContent = '✕ ' + (d.error || '测试失败');
+    }
+  }catch(e){
+    out.className = 'set-result err';
+    out.textContent = '✕ ' + e.message;
+  }finally{ btn.disabled = false; }
+}
+
 function fmtDur(s){ s=Math.round(s); const h=Math.floor(s/3600),m=Math.floor(s%3600/60); return h?`${h}时${m}分`:`${m}分`; }
 function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function escapeAttr(s){ return escapeHtml(s).replace(/\n/g,' '); }
@@ -584,7 +831,15 @@ $('#batchDel').onclick = batchDelete;
 $('#batchRerun').onclick = batchRerun;
 $('#modalClose').onclick = ()=> $('#modal').classList.remove('show');
 $('#modal').onclick = e=>{ if(e.target.id==='modal') $('#modal').classList.remove('show'); };
+$('#openSettings').onclick = openSettings;
+$('#setClose').onclick = ()=> $('#setModal').classList.remove('show');
+$('#setCancel').onclick = ()=> $('#setModal').classList.remove('show');
+$('#setModal').onclick = e=>{ if(e.target.id==='setModal') $('#setModal').classList.remove('show'); };
+$('#setSave').onclick = saveSettings;
+$('#setTestLlm').onclick = ()=> testSettings('llm');
+$('#setTestVision').onclick = ()=> testSettings('vision');
 load();
+firstRunCheck();
 setInterval(load, 8000); // 兜底轮询
 </script>
 </body>
