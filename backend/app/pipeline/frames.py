@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from .. import config
+from ..llm import collect_text
 
 
 class FrameError(Exception):
@@ -392,15 +393,7 @@ def _vision_chat(client, model: str, text: str, b64: str, max_tokens: int = 300)
                 max_tokens=max_tokens,
                 stream=True,
             )
-            parts = []
-            for chunk in stream:
-                try:
-                    d = chunk.choices[0].delta
-                    if getattr(d, "content", None):
-                        parts.append(d.content)
-                except (IndexError, AttributeError):
-                    continue
-            out = "".join(parts).strip()
+            out = collect_text(stream).strip()
             if not out:
                 raise RuntimeError("视觉返回空内容")
             return out

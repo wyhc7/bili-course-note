@@ -233,8 +233,10 @@ def test_connection(target: str = "llm", overrides: dict | None = None) -> dict:
             messages=[{"role": "user", "content": "回复 ok 两个字母即可"}],
             max_tokens=8,
             temperature=0,
+            stream=True,
         )
-        text = (rsp.choices[0].message.content or "").strip()
+        from .llm import collect_text
+        text = collect_text(rsp).strip()
         return {
             "ok": True,
             "latency_ms": int((time.time() - t0) * 1000),

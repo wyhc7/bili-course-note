@@ -9,6 +9,7 @@ import re
 import time
 
 from .. import config
+from ..llm import collect_text
 
 
 class SummaryError(Exception):
@@ -71,14 +72,9 @@ def _chat(client, system: str, user: str, max_tokens: int | None = None) -> str:
                 max_tokens=max_tokens or _out_tokens(system, user),
                 stream=True,
             )
-            for chunk in resp:
-                try:
-                    delta = chunk.choices[0].delta
-                    if getattr(delta, "content", None):
-                        parts.append(delta.content)
-                except (IndexError, AttributeError):
-                    continue
-            text = "".join(parts).strip()
+            # 由 llm.collect_text 统一收流：兼容「无视 stream 参数」的各家网关
+            # parts 作为 sink：断流时还能拿到已收到的内容做半截兜底
+            text = collect_text(resp, sink=parts).strip()
             if text:
                 return text
             raise SummaryError("LLM 返回空内容")
