@@ -124,6 +124,11 @@
     padding:12px 20px;border-top:1px solid var(--border)}
   .set-actions .right{display:flex;gap:10px;align-items:center}
   @media (max-width:560px){
+    /* 任务行：窄屏放不下一行，改成分层——标题独占一行，状态徽章钉右上，操作链接换行排列 */
+    .task{position:relative;flex-wrap:wrap;gap:5px}
+    .task .info{flex:1 1 100%;padding-right:70px}
+    .task>.badge{position:absolute;top:12px;right:0}
+    .task .actions{flex:1 1 100%;flex-wrap:wrap;gap:4px 14px;margin-top:3px;line-height:1.9}
     .set-row{flex-direction:column;align-items:stretch;gap:5px}
     .set-row>span.lbl{width:auto;flex:none}
     .set-title{flex-direction:column;align-items:flex-start;gap:4px}
